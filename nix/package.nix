@@ -12,7 +12,7 @@ let
     mkdir -p $out
     write() {
       magick -size ${toString notice.width}x${toString notice.height} xc:black \
-        \( ${../assets/_logo.png} -resize x119 \) -gravity North -geometry +0+30 -composite \
+        \( ${../resources/_logo.png} -resize x119 \) -gravity North -geometry +0+30 -composite \
         -font ${pkgs.montserrat}/share/fonts/otf/Montserrat-SemiBold.otf -pointsize 34 -kerning 1 -fill '#a8a8a8' \
         -gravity South -annotate +0+40 "$2" -colorspace Gray -depth 8 "gray:$out/$1.grey"
     }
@@ -38,7 +38,7 @@ in {
     wrapperArgs = [ "--add-flags" "${notices} ${toString notice.width} ${toString notice.height}" "--suffix" "PATH" ":" "${pkgs.systemd}/bin" ];
   };
   # The shortcut's pictures: the icon by itself, and the directory Steam's artwork is taken from.
-  artwork = { icon = "${../assets/icon.png}"; directory = pkgs.runCommand "deckpad-artwork" { } "cp -r ${../assets} $out"; };
+  artwork = { icon = "${../resources/icon.png}"; directory = pkgs.runCommand "deckpad-artwork" { } "cp -r ${../resources} $out"; };
   tray = build {
     name = "deckpad-tray";
     inherit src;

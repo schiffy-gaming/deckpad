@@ -1,5 +1,7 @@
 # Deck Pad
 
+[github.com/schiffy-gaming/deckpad](https://github.com/schiffy-gaming/deckpad)
+
 Turns a Steam Deck's built-in controls into a 2026 Steam Controller on another Linux PC over Wi-Fi/Ethernet, USB-C, or Bluetooth.
 
 Written in BTRC, `deckpad` exposes both sticks, both trackpads, all four back buttons, gyro, stick touch, rumble, and trackpad haptics directly to Steam Input on the PC. Reports are never queued: slow links skip stale frames so latency stays low (measured on a Steam Deck OLED at 249 Hz with under 2 ms jitter over USB-C and 221 to 238 Hz with under 8 ms jitter over Wi-Fi, with zero lost reports).
@@ -16,7 +18,7 @@ Written in BTRC, `deckpad` exposes both sticks, both trackpads, all four back bu
 
 ```nix
 inputs.deckpad = {
-  url = "github:schiffy91/deckpad";
+  url = "github:schiffy-gaming/deckpad";
   inputs.nixpkgs.follows = "nixpkgs";
   inputs.btrc.follows = "btrc";
 };
@@ -74,9 +76,10 @@ deckpad measure [SECONDS]      # PC: verify attached report rate, jitter, and lo
 ## Testing
 
 ```sh
-make lint   # nix flake check --no-build
-make unit   # unit suite, loopback host test, tray, and virtual-display screen test
-make vm     # KVM NixOS guests testing vhci_hcd, USB gadget, Bluetooth, FakeDeck, and SDL
+btrc-build task testkit   # link btrc's testkit at tests/testkit for local builds
+btrc-build task lint      # nix flake check --no-build
+btrc-build task unit      # unit suite, loopback host test, tray, and virtual-display screen test
+btrc-build task vm        # KVM NixOS guests testing vhci_hcd, USB gadget, Bluetooth, FakeDeck, and SDL
 ```
 
-On real hardware, verify as root with `deckpad check 5` on the Deck and `deckpad measure 10` on the PC. Planned work and hardware checks are tracked in [GitHub issues](https://github.com/schiffy91/deckpad/issues).
+On real hardware, verify as root with `deckpad check 5` on the Deck and `deckpad measure 10` on the PC. Planned work and hardware checks are tracked in [GitHub issues](https://github.com/schiffy-gaming/deckpad/issues).

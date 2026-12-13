@@ -1,9 +1,25 @@
 manifest-version = 1
 
-# The tests import btrc's testkit (Check, Lab, ...) as a package. It is not in this repository: `make` links
-# it at tests/testkit from the btrc input, and a Nix build places it there.
+# The tests import btrc's testkit (Check, Lab, ...) as a package. It is not in this repository:
+# `btrc-build task testkit` links it at tests/testkit from the btrc input, and a Nix build places it there.
 [package]
 name = "testkit_consumer"
 
 [dependencies]
 testkit = { path = "tests/testkit" }
+
+[task.testkit]
+description = "Link btrc's testkit at tests/testkit from the btrc that flake.lock names"
+cmd = ["sh", "-c", "ln -sfn \"$(nix eval --raw --no-warn-dirty --inputs-from . 'btrc#lib.testkit')\" tests/testkit"]
+
+[task.lint]
+description = "Evaluate the flake without building"
+cmd = ["nix", "flake", "check", "--no-build"]
+
+[task.unit]
+description = "Unit suite, loopback host test, tray, and virtual-display screen test"
+cmd = [".github/ci/checks.sh", "unit"]
+
+[task.vm]
+description = "KVM NixOS guests testing vhci_hcd, USB gadget, Bluetooth, FakeDeck, and SDL"
+cmd = [".github/ci/checks.sh", "vm"]
