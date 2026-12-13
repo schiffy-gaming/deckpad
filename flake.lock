@@ -7,11 +7,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797153900,
-        "narHash": "sha256-cJ/oFLkut/4UXytbE9pMfKjQ+/nUEdNrAj2ucYLUPno=",
+        "lastModified": 1797168643,
+        "narHash": "sha256-p1pFTniujd55XBR670MYOUA4u+sskiDAjKCIb5tu+Jg=",
         "owner": "btr-apps",
         "repo": "btrc",
-        "rev": "c1a6ac911bee77d515ad59b202dd99c3bc1f1970",
+        "rev": "f7a9227e5cb9a8e99f2d15103976c7139d5716d2",
         "type": "github"
       },
       "original": {

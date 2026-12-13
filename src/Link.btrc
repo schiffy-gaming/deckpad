@@ -9,13 +9,13 @@ interface IControllerLink {
 	string name();
 
 	// Bring the link up, or throw why it cannot work on this machine.
-	@blocking(io) void open();
+	@blocking(io, spawn, threadWait) void open();
 
 	// Register descriptors to wait on before the next step.
 	void watchIn(PollSet polls);
 
 	// Do what is due without blocking.
-	@blocking(io) void step();
+	@blocking(io, threadWait) void step();
 
 	// Whether a host is using the controller through this link right now.
 	bool attached();
@@ -26,5 +26,5 @@ interface IControllerLink {
 	// One line about the link's state, for people.
 	string status();
 
-	@blocking(io) void close();
+	@blocking(io, threadWait) void close();
 }
