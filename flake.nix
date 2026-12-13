@@ -27,7 +27,15 @@
       });
 
       devShells = each (system: {
-        default = (pkgsFor system).mkShell { packages = [ btrc.packages.${system}.btrcpy (pkgsFor system).pkg-config ]; };
+        default = (pkgsFor system).mkShell {
+          packages = [
+            btrc.packages.${system}.btrc-build-shell
+            btrc.packages.${system}.btrc-format-shell
+            btrc.packages.${system}.btrcpy
+            btrc.packages.${system}.btrc-native-plan
+            (pkgsFor system).pkg-config
+          ];
+        };
       });
     };
 }

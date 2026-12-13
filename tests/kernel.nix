@@ -9,8 +9,7 @@
 #     serving machine, which takes it from the kernel, reads it and gives
 #     it back. On the PC, SDL's own Steam Controller driver reads what the
 #     pad holds through the whole chain and rumbles it.
-# It boots VMs, so it stays out of the gaming check farm; run it with
-#   nix build --impure --expr 'let f = builtins.getFlake (toString ./.); in import ./tests/gaming/deckpad/kernel.nix { pkgs = import f.inputs.nixpkgs { system = "x86_64-linux"; }; inherit (f) inputs; }'
+# It boots VMs and needs KVM; run it with `btrc-build task vm` or `nix build .#checks.x86_64-linux.vm-links`.
 { pkgs, inputs }:
 let
   programs = import ../nix/package.nix { inherit pkgs inputs; };

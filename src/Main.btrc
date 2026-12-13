@@ -4,6 +4,7 @@ import Library.Crypto.Keys;
 import Library.System.FileSystem;
 import Library.System.Platform;
 import Library.Hardware.USB.USBGadget;
+
 import ./Awake.btrc;
 import ./BluetoothLink.btrc;
 import ./Control.btrc;
@@ -19,190 +20,162 @@ import ./SteamController.btrc;
 import ./Trust.btrc;
 
 class Deckpad {
-    class string usage() {
-        return "Usage:\n" +
-            "On the Deck:\n" +
-            "  deckpad serve [--source deck|demo] [--listen ADDRESS] [--port PORT] [--allow NETWORK]...\n" +
-            "                [--no-network] [--usb] [--bluetooth ADAPTER] [--trust KEYLINE]...\n" +
-            "                [--identity FILE] [--state DIR] [--runtime DIR] [--control-port PORT]\n" +
-            "                [--serial TEXT] [--send-quick-access]\n" +
-            "      Offer the Deck's controls as a Steam Controller: over the network, over the\n" +
-            "      USB-C cable (--usb) and over Bluetooth (--bluetooth hci0). Hold ... two seconds to stop.\n" +
-            "  deckpad pairing [SECONDS | off]   let new hosts pair for a while (default 120 seconds)\n" +
-            "  deckpad status                    the links, the pairing window and the trusted hosts\n" +
-            "  deckpad trust KEYLINE             trust a host by its public key line\n" +
-            "  deckpad forget FINGERPRINT        stop trusting a host\n" +
-            "  deckpad stop                      stop the service\n" +
-            "  deckpad release                   give the built-in controller and the USB port back after a crash\n" +
-            "  deckpad check [SECONDS] [--bluetooth ADAPTER]\n" +
-            "                                    read the built-in controller for a while and say which links can work\n" +
-            "On the PC:\n" +
-            "  deckpad pair HOST [--yes]         trust the controller at HOST (open pairing on the Deck first)\n" +
-            "  deckpad attach HOST [--watch]     attach the paired controller through vhci_hcd\n" +
-            "  deckpad detach                    detach it again\n" +
-            "  deckpad trust-local KEYLINE       trust a controller by its public key line, without pairing\n" +
-            "  deckpad measure [SECONDS]         read the attached controller and say how steadily its reports arrive\n" +
-            "On either:\n" +
-            "  deckpad key                       print this machine's public key line\n" +
-            "Common options: [--port PORT] [--identity FILE] [--state DIR] [--runtime DIR] [--control-port PORT]";
-    }
+	class string usage() { return "Usage:\n" + "On the Deck:\n" + "  deckpad serve [--source deck|demo] [--listen ADDRESS] [--port PORT] [--allow NETWORK]...\n" + "                [--no-network] [--usb] [--bluetooth ADAPTER] [--trust KEYLINE]...\n" + "                [--identity FILE] [--state DIR] [--runtime DIR] [--control-port PORT]\n" + "                [--serial TEXT] [--send-quick-access]\n" + "      Offer the Deck's controls as a Steam Controller: over the network, over the\n" + "      USB-C cable (--usb) and over Bluetooth (--bluetooth hci0). Hold ... two seconds to stop.\n" + "  deckpad pairing [SECONDS | off]   let new hosts pair for a while (default 120 seconds)\n" + "  deckpad status                    the links, the pairing window and the trusted hosts\n" + "  deckpad trust KEYLINE             trust a host by its public key line\n" + "  deckpad forget FINGERPRINT        stop trusting a host\n" + "  deckpad stop                      stop the service\n" + "  deckpad release                   give the built-in controller and the USB port back after a crash\n" + "  deckpad check [SECONDS] [--bluetooth ADAPTER]\n" + "                                    read the built-in controller for a while and say which links can work\n" + "On the PC:\n" + "  deckpad pair HOST [--yes]         trust the controller at HOST (open pairing on the Deck first)\n" + "  deckpad attach HOST [--watch]     attach the paired controller through vhci_hcd\n" + "  deckpad detach                    detach it again\n" + "  deckpad trust-local KEYLINE       trust a controller by its public key line, without pairing\n" + "  deckpad measure [SECONDS]         read the attached controller and say how steadily its reports arrive\n" + "On either:\n" + "  deckpad key                       print this machine's public key line\n" + "Common options: [--port PORT] [--identity FILE] [--state DIR] [--runtime DIR] [--control-port PORT]"; }
 
-    // A serial that stays the same on one machine, in the controller's format.
-    class string serial() {
-        string identity = "";
-        try { identity = Path.readAll("/etc/machine-id").trim(); } catch (string error) { identity = ""; }
-        Bytes idBytes = Bytes.fromString(identity);
-        int number = 0;
-        for (int index = 0; index < idBytes.length; index++) { number = (number * 31 + idBytes.get(index)) % 100000000; }
-        string digits = f"{number}";
-        while (digits.length < 8) { digits = "0" + digits; }
-        return "FXDK" + digits;
-    }
+	// A serial that stays the same on one machine, in the controller's format.
+	class string serial() {
+		string identity = "";
+		try { identity = Path.readAll("/etc/machine-id").trim(); } catch (string error) { identity = ""; }
+		Bytes idBytes = Bytes.fromString(identity);
+		int number = 0;
+		for (int index = 0; index < idBytes.length; index++) { number = (number * 31 + idBytes.get(index)) % 100000000; }
+		string digits = f"{number}";
+		while (digits.length < 8) { digits = "0" + digits; }
+		return "FXDK" + digits;
+	}
 
-    class int number(string text, string name) {
-        if (text.isEmpty() || !text.isDigit() || text.length > 5 || Strings.toInt(text) > 65535) { throw f"Invalid {name}: {text}"; }
-        return Strings.toInt(text);
-    }
+	class int number(string text, string name) {
+		if (text.isEmpty() || !text.isDigit() || text.length > 5 || Strings.toInt(text) > 65535) { throw f"Invalid {name}: {text}"; }
+		return Strings.toInt(text);
+	}
 
-    class string hostName() {
-        string name = Platform.hostname();
-        return name.isEmpty() ? "host" : name;
-    }
+	class string hostName() {
+		string name = Platform.hostname();
+		return name.isEmpty() ? "host" : name;
+	}
 
-    // The machine's key: the file named, else the SSH host key when it can be
-    // read, else a key of deckpad's own kept in the state directory.
-    class SigningKey identity(CLICommandLine options, string state) {
-        string named = options.option("--identity", "");
-        if (!named.isEmpty()) { return MachineIdentity.load(named, false); }
-        if (deckReadableFile(MachineIdentity.hostKey())) { return MachineIdentity.load(MachineIdentity.hostKey(), false); }
-        FileSystem.mkdirp(state);
-        return MachineIdentity.load(state + "/identity", true);
-    }
+	// The machine's key: the file named, else the SSH host key when it can be
+	// read, else a key of deckpad's own kept in the state directory.
+	class SigningKey identity(CLICommandLine options, string state) {
+		string named = options.option("--identity", "");
+		if (!named.isEmpty()) { return MachineIdentity.load(named, false); }
+		if (deckReadableFile(MachineIdentity.hostKey())) { return MachineIdentity.load(MachineIdentity.hostKey(), false); }
+		FileSystem.mkdirp(state);
+		return MachineIdentity.load(state + "/identity", true);
+	}
 
-    class string state(CLICommandLine options) { return options.option("--state", "/var/lib/deckpad"); }
+	class string state(CLICommandLine options) { return options.option("--state", "/var/lib/deckpad"); }
 
-    class string tokenPath(CLICommandLine options) { return options.option("--runtime", "/run/deckpad") + "/token"; }
+	class string tokenPath(CLICommandLine options) { return options.option("--runtime", "/run/deckpad") + "/token"; }
 
-    class int controlPort(CLICommandLine options) { return Deckpad.number(options.option("--control-port", "3241"), "control port"); }
+	class int controlPort(CLICommandLine options) { return Deckpad.number(options.option("--control-port", "3241"), "control port"); }
 
-    // A flag takes no value; if the parser gave it one, that was the next operand.
-    class bool flag(CLICommandLine options, string name) {
-        string value = options.option(name, "false");
-        if (value != "true" && value != "false") { options.operands.push(value); }
-        return value != "false";
-    }
+	// A flag takes no value; if the parser gave it one, that was the next operand.
+	class bool flag(CLICommandLine options, string name) {
+		string value = options.option(name, "false");
+		if (value != "true" && value != "false") { options.operands.push(value); }
+		return value != "false";
+	}
 
-    class void serve(CLICommandLine options) {
-        string source = options.option("--source", "deck");
-        string state = Deckpad.state(options);
-        string runtime = options.option("--runtime", "/run/deckpad");
-        bool sendQuickAccess = Deckpad.flag(options, "--send-quick-access");
-        bool network = !Deckpad.flag(options, "--no-network");
-        bool cable = Deckpad.flag(options, "--usb");
-        IPadSource pad = ScriptedPad();
-        if (source == "deck") { pad = DeckPad(); }
-        else if (source != "demo") { throw "Expected --source deck or demo"; }
-        FileSystem.mkdirp(state);
-        FileSystem.mkdirp(runtime);
-        SigningKey identity = Deckpad.identity(options, state);
-        Pairing pairing = Pairing(state + "/trusted");
-        for line in options.values("--trust") {
-            if (!pairing.trusted().addLine(line)) { throw f"Not an ssh-ed25519 public key line: {line}"; }
-        }
-        // One controller, and a link for each way a host can reach it.
-        VirtualController controller = VirtualController(pad, SteamController(options.option("--serial", Deckpad.serial())), sendQuickAccess);
-        ControllerService service = ControllerService(controller);
-        service.announceIn(runtime);
-        if (source == "deck") { service.tell(StayAwake()); }
-        if (network) { service.add(NetworkLink(controller, identity, pairing, options.option("--listen", "0.0.0.0"), Deckpad.number(options.option("--port", "3240"), "port"), options.values("--allow"))); }
-        if (cable) { service.add(GadgetLink(controller)); }
-        if (options.has("--bluetooth")) { service.add(BluetoothLink(controller, pairing, options.option("--bluetooth", "hci0"), state + "/bluetooth-host")); }
-        service.attend(ControlInterface(service, pairing, identity, Deckpad.controlPort(options), runtime + "/token"));
-        Console.error(f"deckpad: serving a Steam Controller as {identity.publicKey().fingerprint()}");
-        service.run();
-    }
+	class void serve(CLICommandLine options) {
+		string source = options.option("--source", "deck");
+		string state = Deckpad.state(options);
+		string runtime = options.option("--runtime", "/run/deckpad");
+		bool sendQuickAccess = Deckpad.flag(options, "--send-quick-access");
+		bool network = !Deckpad.flag(options, "--no-network");
+		bool cable = Deckpad.flag(options, "--usb");
+		IPadSource pad = ScriptedPad();
+		if (source == "deck") { pad = DeckPad(); }
+		else if (source != "demo") { throw "Expected --source deck or demo"; }
+		FileSystem.mkdirp(state);
+		FileSystem.mkdirp(runtime);
+		SigningKey identity = Deckpad.identity(options, state);
+		Pairing pairing = Pairing(state + "/trusted");
+		for line in options.values("--trust") {
+			if (!pairing.trusted().addLine(line)) { throw f"Not an ssh-ed25519 public key line: {line}"; }
+		}
+		// One controller, and a link for each way a host can reach it.
+		VirtualController controller = VirtualController(pad, SteamController(options.option("--serial", Deckpad.serial())), sendQuickAccess);
+		ControllerService service = ControllerService(controller);
+		service.announceIn(runtime);
+		if (source == "deck") { service.tell(StayAwake()); }
+		if (network) { service.add(NetworkLink(controller, identity, pairing, options.option("--listen", "0.0.0.0"), Deckpad.number(options.option("--port", "3240"), "port"), options.values("--allow"))); }
+		if (cable) { service.add(GadgetLink(controller)); }
+		if (options.has("--bluetooth")) { service.add(BluetoothLink(controller, pairing, options.option("--bluetooth", "hci0"), state + "/bluetooth-host")); }
+		service.attend(ControlInterface(service, pairing, identity, Deckpad.controlPort(options), runtime + "/token"));
+		Console.error(f"deckpad: serving a Steam Controller as {identity.publicKey().fingerprint()}");
+		service.run();
+	}
 
-    class string control(CLICommandLine options, string method, string target, string body) {
-        return ControlClient.request(method, target, body, Deckpad.controlPort(options), Deckpad.tokenPath(options));
-    }
+	class string control(CLICommandLine options, string method, string target, string body) { return ControlClient.request(method, target, body, Deckpad.controlPort(options), Deckpad.tokenPath(options)); }
 
-    class ControllerHost host(CLICommandLine options) {
-        if (options.operandCount() < 2) { throw Deckpad.usage(); }
-        string state = Deckpad.state(options);
-        FileSystem.mkdirp(state);
-        return ControllerHost(options.operand(1), Deckpad.number(options.option("--port", "3240"), "port"), Deckpad.identity(options, state), TrustedKeys(state + "/trusted"), options.option("--label", Deckpad.hostName()));
-    }
+	class ControllerHost host(CLICommandLine options) {
+		if (options.operandCount() < 2) { throw Deckpad.usage(); }
+		string state = Deckpad.state(options);
+		FileSystem.mkdirp(state);
+		return ControllerHost(options.operand(1), Deckpad.number(options.option("--port", "3240"), "port"), Deckpad.identity(options, state), TrustedKeys(state + "/trusted"), options.option("--label", Deckpad.hostName()));
+	}
 
-    // Attach, and with `watch` keep coming back whenever the controller is
-    // offered again. Each try reads the trusted keys afresh, so a controller
-    // paired in the meantime is attached without a restart. A reason for not
-    // attaching is logged once, not on every try.
-    class void attach(CLICommandLine options, bool watch) {
-        string logged = "";
-        // A reload (a newer build was installed) must not take the controller from a game: it is held
-        // back while attached and answered once the controller is gone, by leaving for the new build.
-        if (watch && !DeckProcess.holdReload()) { throw "Cannot hold back the reload signal"; }
-        while (true) {
-            try {
-                Deckpad.host(options).attach();
-                logged = "";
-            } catch (string error) {
-                if (!watch) { throw error; }
-                if (error != logged) { Console.error(f"deckpad: {error}"); }
-                logged = error;
-            }
-            if (!watch) { return; }
-            int pause = NetworkProtocol.versionRefusal(logged) ? 60000 : 3000;  // an update cures that, not a moment
-            for (int waited = 0; waited < pause && !DeckProcess.reloadAsked(); waited += 500) { Timer.sleepMillis(500); }
-            if (DeckProcess.reloadAsked()) {
-                Console.error("deckpad: a newer build is installed; leaving so that it starts");
-                return;
-            }
-        }
-    }
+	// Attach, and with `watch` keep coming back whenever the controller is
+	// offered again. Each try reads the trusted keys afresh, so a controller
+	// paired in the meantime is attached without a restart. A reason for not
+	// attaching is logged once, not on every try.
+	class void attach(CLICommandLine options, bool watch) {
+		string logged = "";
+		// A reload (a newer build was installed) must not take the controller from a game: it is held
+		// back while attached and answered once the controller is gone, by leaving for the new build.
+		if (watch && !DeckProcess.holdReload()) { throw "Cannot hold back the reload signal"; }
+		while (true) {
+			try {
+				Deckpad.host(options).attach();
+				logged = "";
+			} catch (string error) {
+				if (!watch) { throw error; }
+				if (error != logged) { Console.error(f"deckpad: {error}"); }
+				logged = error;
+			}
+			if (!watch) { return; }
+			int pause = NetworkProtocol.versionRefusal(logged) ? 60000 : 3000;  // an update cures that, not a moment
+			for (int waited = 0; waited < pause && !DeckProcess.reloadAsked(); waited += 500) { Timer.sleepMillis(500); }
+			if (DeckProcess.reloadAsked()) {
+				Console.error("deckpad: a newer build is installed; leaving so that it starts");
+				return;
+			}
+		}
+	}
 
-    class int run(CLIArgs args) {
-        CLICommandLine options = CLICommandLine.parseFrom(args, 0);
-        string command = options.operand(0, "help");
-        if (command == "serve") { Deckpad.serve(options); }
-        else if (command == "pairing") {
-            string wanted = options.operand(1, "120");
-            Console.write(Deckpad.control(options, "POST", wanted == "off" ? "/pairing/close" : f"/pairing/open?seconds={Deckpad.number(wanted, "seconds")}", ""));
-        }
-        else if (command == "status") { Console.write(Deckpad.control(options, "GET", "/status", "")); }
-        else if (command == "trust" && options.operandCount() >= 2) { Console.write(Deckpad.control(options, "POST", "/trust", options.operand(1))); }
-        else if (command == "forget" && options.operandCount() >= 2) { Console.write(Deckpad.control(options, "POST", "/forget?fingerprint=" + options.operand(1).replace("+", "%2B"), "")); }
-        else if (command == "stop") { Console.write(Deckpad.control(options, "POST", "/stop", "")); }
-        else if (command == "release") {
-            DeckPad.giveBack();
-            USBGadget.remove(GadgetLink.gadgetName());
-        }
-        else if (command == "pair") {
-            bool yes = Deckpad.flag(options, "--yes");
-            Deckpad.host(options).pair(yes);
-        }
-        else if (command == "attach") { Deckpad.attach(options, Deckpad.flag(options, "--watch")); }
-        else if (command == "detach") { print(f"detached {ControllerHost.detach()} controller(s)"); }
-        else if (command == "check") { return Doctor.check(Deckpad.number(options.operand(1, "3"), "seconds"), options.option("--bluetooth", "hci0")); }
-        else if (command == "measure") { return Doctor.measure(Deckpad.number(options.operand(1, "5"), "seconds")); }
-        else if (command == "trust-local" && options.operandCount() >= 2) {
-            string state = Deckpad.state(options);
-            FileSystem.mkdirp(state);
-            if (!TrustedKeys(state + "/trusted").addLine(options.operand(1))) { throw f"Not an ssh-ed25519 public key line: {options.operand(1)}"; }
-        }
-        else if (command == "key") { print(Deckpad.identity(options, Deckpad.state(options)).publicKey().toOpenSSH(Deckpad.hostName())); }
-        else {
-            Console.error(Deckpad.usage());
-            return command == "help" || command == "--help" ? 0 : 2;
-        }
-        return 0;
-    }
+	class int run(CLIArgs args) {
+		CLICommandLine options = CLICommandLine.parseFrom(args, 0);
+		string command = options.operand(0, "help");
+		if (command == "serve") { Deckpad.serve(options); }
+		else if (command == "pairing") {
+			string wanted = options.operand(1, "120");
+			Console.write(Deckpad.control(options, "POST", wanted == "off" ? "/pairing/close" : f"/pairing/open?seconds={Deckpad.number(wanted, "seconds")}", ""));
+		}
+		else if (command == "status") { Console.write(Deckpad.control(options, "GET", "/status", "")); }
+		else if (command == "trust" && options.operandCount() >= 2) { Console.write(Deckpad.control(options, "POST", "/trust", options.operand(1))); }
+		else if (command == "forget" && options.operandCount() >= 2) { Console.write(Deckpad.control(options, "POST", "/forget?fingerprint=" + options.operand(1).replace("+", "%2B"), "")); }
+		else if (command == "stop") { Console.write(Deckpad.control(options, "POST", "/stop", "")); }
+		else if (command == "release") {
+			DeckPad.giveBack();
+			USBGadget.remove(GadgetLink.gadgetName());
+		}
+		else if (command == "pair") {
+			bool yes = Deckpad.flag(options, "--yes");
+			Deckpad.host(options).pair(yes);
+		}
+		else if (command == "attach") { Deckpad.attach(options, Deckpad.flag(options, "--watch")); }
+		else if (command == "detach") { print(f"detached {ControllerHost.detach()} controller(s)"); }
+		else if (command == "check") { return Doctor.check(Deckpad.number(options.operand(1, "3"), "seconds"), options.option("--bluetooth", "hci0")); }
+		else if (command == "measure") { return Doctor.measure(Deckpad.number(options.operand(1, "5"), "seconds")); }
+		else if (command == "trust-local" && options.operandCount() >= 2) {
+			string state = Deckpad.state(options);
+			FileSystem.mkdirp(state);
+			if (!TrustedKeys(state + "/trusted").addLine(options.operand(1))) { throw f"Not an ssh-ed25519 public key line: {options.operand(1)}"; }
+		}
+		else if (command == "key") { print(Deckpad.identity(options, Deckpad.state(options)).publicKey().toOpenSSH(Deckpad.hostName())); }
+		else {
+			Console.error(Deckpad.usage());
+			return command == "help" || command == "--help" ? 0 : 2;
+		}
+		return 0;
+	}
 }
 
 int main(Vector<string> given) {
-    try { return Deckpad.run(CLIArgs.from(given)); } catch (string error) {
-        Console.error(f"deckpad: {error}");
-        return 1;
-    }
-    return 1;
+	try { return Deckpad.run(CLIArgs.from(given)); } catch (string error) {
+		Console.error(f"deckpad: {error}");
+		return 1;
+	}
+	return 1;
 }

@@ -8,6 +8,37 @@ name = "testkit_consumer"
 [dependencies]
 testkit = { path = "tests/testkit" }
 
+[workspace]
+members = ["src", "tests"]
+build_dir = "build"
+
+[defaults]
+strict_imports = true
+module_units = false
+jobs = "auto"
+target = "host"
+release = false
+
+[bin.deckpad]
+entry = "src/Main.btrc"
+
+[bin.deckpad-screen]
+entry = "src/Screen.btrc"
+
+[bin.deckpad-tray]
+entry = "src/Tray.btrc"
+
+[tests.unit]
+glob = "tests/UnitTests.btrc"
+timeout_seconds = 120
+
+[checks]
+format = true
+pure_btrc = true
+pure_roots = ["src", "tests"]
+max_class_loc = 2000
+warn_class_loc = 500
+
 [task.testkit]
 description = "Link btrc's testkit at tests/testkit from the btrc that flake.lock names"
 cmd = ["sh", "-c", "ln -sfn \"$(nix eval --raw --no-warn-dirty --inputs-from . 'btrc#lib.testkit')\" tests/testkit"]

@@ -1,29 +1,30 @@
 import Library.Net.Sockets;
+
 import ./Controller.btrc;
 
 // One way a host reaches the controller: the network, a USB cable, Bluetooth.
 // A link owns its transport and how a host comes to be trusted on it; the
 // service only waits on what the link gives it and lets it take its turn.
 interface IControllerLink {
-    string name();
+	string name();
 
-    // Bring the link up, or throw why it cannot work on this machine.
-    void open();
+	// Bring the link up, or throw why it cannot work on this machine.
+	@blocking(io) void open();
 
-    // Register descriptors to wait on before the next step.
-    void watchIn(PollSet polls);
+	// Register descriptors to wait on before the next step.
+	void watchIn(PollSet polls);
 
-    // Do what is due without blocking.
-    void step();
+	// Do what is due without blocking.
+	@blocking(io) void step();
 
-    // Whether a host is using the controller through this link right now.
-    bool attached();
+	// Whether a host is using the controller through this link right now.
+	bool attached();
 
-    // The controller as this link presents it.
-    ControllerPort port();
+	// The controller as this link presents it.
+	ControllerPort port();
 
-    // One line about the link's state, for people.
-    string status();
+	// One line about the link's state, for people.
+	string status();
 
-    void close();
+	@blocking(io) void close();
 }
